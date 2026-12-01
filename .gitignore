@@ -1,0 +1,9 @@
+/prep
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.vscode/
+.pytest_cache/
+input*
