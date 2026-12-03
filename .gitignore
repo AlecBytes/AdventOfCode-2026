@@ -7,3 +7,4 @@ venv/
 .vscode/
 .pytest_cache/
 input*
+/tests
