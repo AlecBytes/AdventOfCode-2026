@@ -17,7 +17,7 @@ def solution(puzzle_string):
         i, j = pos
         if i + side_len >= len(grid) or j + side_len >= len(grid[0]):
             return 0
-        
+         
         top_left = grid[i][j]
         top_right = grid[i][j + side_len]
         bottom_left = grid[i + side_len][j]

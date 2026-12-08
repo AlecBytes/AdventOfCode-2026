@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day 4 · Barcode printer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #10171c;
+      color: #edf3f6;
+      --muted: #acbec8;
+      --border: #3c515c;
+      --accent: #8ce3cb;
+      --conflict: #ffaea1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 52rem); margin: 3rem auto; }
+    h1 { font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.05em; margin: 0; }
+    h2 { font-size: 1rem; margin: 0 0 .6rem; }
+    p { line-height: 1.55; margin: .45rem 0; }
+    header > p, .caption, .hint, small { color: var(--muted); }
+    .controls, .actions, .tiles { display: flex; flex-wrap: wrap; gap: .65rem; }
+    .controls { margin-top: 1.6rem; align-items: end; }
+    label { display: grid; gap: .35rem; }
+    input, select, button {
+      background: #1b2a33;
+      color: inherit;
+      border: 1px solid var(--border);
+      border-radius: .45rem;
+      padding: .55rem .8rem;
+      min-height: 2.75rem;
+      font: inherit;
+    }
+    input { width: 11rem; }
+    .count-control { display: grid; gap: .35rem; }
+    .count-stepper { display: flex; align-items: center; gap: .3rem; }
+    .count-stepper input { width: calc(3ch + 1rem + 2px); padding-inline: .5rem; text-align: center; }
+    .count-stepper button { min-height: 2rem; padding: .2rem .45rem; line-height: 1; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--accent); color: #112622; font-weight: 650; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .caption { margin-top: .55rem; font-size: .9rem; }
+    .bench {
+      background: #152129;
+      border: 1px solid var(--border);
+      border-radius: .85rem;
+      padding: clamp(1rem, 4vw, 1.6rem);
+      margin: 1.3rem 0;
+    }
+    .tiles { padding: 0; margin: 0; list-style: none; }
+    .tile {
+      display: grid;
+      place-items: center;
+      gap: .15rem;
+      min-width: 4rem;
+      padding: .5rem .35rem;
+      border: 1px solid var(--border);
+      border-radius: .45rem;
+      background: #1b2a33;
+    }
+    .tile strong { font: 700 1.45rem ui-monospace, monospace; }
+    .tile.active { border-color: var(--accent); background: #213c3b; }
+    .tile.active.conflict { border-color: var(--conflict); background: #482e30; }
+    .badge { font-size: .75rem; color: var(--muted); }
+    .slots { margin-top: 1.3rem; }
+    .readout { margin-top: 1.3rem; padding-top: .85rem; border-top: 1px solid var(--border); }
+    .readout code { color: var(--accent); }
+    .readout .conflict { color: var(--conflict); }
+    .actions { margin-top: 1rem; }
+    .hint { margin-top: 1.1rem; font-size: .95rem; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Barcode printer</h1>
+      <p>The printer uses its instructions in order, then loops back to slot 0. Step through a barcode to see which colors each slot has to print.</p>
+    </header>
+
+    <div class="controls">
+      <label>Barcode
+        <input id="barcode" value="r?g" maxlength="24" spellcheck="false"
+          autocapitalize="off" autocomplete="off" aria-describedby="characters">
+      </label>
+      <div class="count-control">
+        <label for="length">Instruction count</label>
+        <div class="count-stepper">
+          <button id="decrease-length" type="button" aria-label="Decrease instruction count">−</button>
+          <input id="length" type="text" inputmode="numeric" maxlength="3" value="2" autocomplete="off">
+          <button id="increase-length" type="button" aria-label="Increase instruction count">+</button>
+        </div>
+      </div>
+      <label>Try an example
+        <select id="example">
+          <option value="">Choose an example</option>
+          <optgroup label="Puzzle examples">
+            <option value="rgbrgbrgbr">rgbrgbrgbr</option>
+            <option value="?rv">?rv</option>
+            <option value="o??v???y">o??v???y</option>
+            <option value="??bg?v??">??bg?v??</option>
+            <option value="??b?????">??b?????</option>
+            <option value="???">???</option>
+          </optgroup>
+          <optgroup label="Practice barcodes">
+            <option value="r?g">r?g</option>
+            <option value="r?r">r?r</option>
+          </optgroup>
+        </select>
+      </label>
+    </div>
+    <p id="characters" class="caption">Use r, o, y, g, b, v, or ? for an unknown color.</p>
+    <p id="error" role="alert" hidden>Enter 1–24 characters using only the colors above or ?.</p>
+
+    <section class="bench" id="bench" aria-label="Barcode walkthrough">
+      <h2>Barcode positions</h2>
+      <ol class="tiles" id="positions"></ol>
+
+      <h2 class="slots">Printer instruction slots</h2>
+      <ol class="tiles" id="slots"></ol>
+
+      <div class="readout" aria-live="polite" aria-atomic="true">
+        <p><code id="calculation"></code></p>
+        <p id="result"></p>
+      </div>
+      <div class="actions">
+        <button id="back" type="button">Previous step</button>
+        <button id="next" type="button" class="primary">Next character</button>
+        <button id="reset" type="button">Start over</button>
+      </div>
+    </section>
+    <p class="hint">Try <code>r?g</code> with two instructions first. Then change the last color to <code>r</code> and see what happens when the printer returns to slot 0.</p>
+    <noscript>This walkthrough needs JavaScript to step through the barcode.</noscript>
+  </main>
+
+  <script>
+    const barcodeInput = document.getElementById('barcode');
+    const lengthInput = document.getElementById('length');
+    const decreaseLength = document.getElementById('decrease-length');
+    const increaseLength = document.getElementById('increase-length');
+    const examples = document.getElementById('example');
+    const positionList = document.getElementById('positions');
+    const slotList = document.getElementById('slots');
+    const calculation = document.getElementById('calculation');
+    const result = document.getElementById('result');
+    const back = document.getElementById('back');
+    const next = document.getElementById('next');
+    const reset = document.getElementById('reset');
+    const bench = document.getElementById('bench');
+    const error = document.getElementById('error');
+
+    let barcode = '';
+    let length = 2;
+    let step = 0;
+
+    function tile(label, value, note) {
+      const item = document.createElement('li');
+      item.className = 'tile';
+      const heading = document.createElement('small');
+      heading.textContent = label;
+      const character = document.createElement('strong');
+      character.textContent = value;
+      const detail = document.createElement('span');
+      detail.className = 'badge';
+      detail.textContent = note;
+      item.append(heading, character, detail);
+      return item;
+    }
+
+    function render() {
+      const slots = Array(length).fill(null);
+      let activeSlot = -1;
+      let conflict = false;
+      let message = 'Each slot starts empty. Select Next character to read the first color.';
+
+      // Replay the visible steps so going back also restores the earlier slots.
+      for (let index = 0; index < step; index++) {
+        const color = barcode[index];
+        activeSlot = index % length;
+        const existing = slots[activeSlot];
+
+        if (color === '?') {
+          message = `The ? accepts any color. Keep slot ${activeSlot} as it is.`;
+        } else if (existing === null) {
+          slots[activeSlot] = color;
+          message = `Slot ${activeSlot} is empty. Store ${color} there.`;
+        } else if (existing === color) {
+          message = `Slot ${activeSlot} already contains ${color}, so this position matches.`;
+        } else {
+          conflict = true;
+          message = `Conflict. Slot ${activeSlot} already contains ${existing}, but this position needs ${color}. Try another instruction count.`;
+          break;
+        }
+      }
+
+      const activeIndex = step - 1;
+      positionList.replaceChildren(...Array.from(barcode, (color, index) => {
+        const item = tile(`Index ${index}`, color, `Slot ${index % length}`);
+        if (index === activeIndex) {
+          item.classList.add('active');
+          item.classList.toggle('conflict', conflict);
+          item.setAttribute('aria-current', 'step');
+        }
+        return item;
+      }));
+      slotList.replaceChildren(...slots.map((color, index) => {
+        const item = tile(`Slot ${index}`, color ?? '–', color === null ? 'Empty' : 'Set');
+        item.classList.toggle('active', index === activeSlot);
+        item.classList.toggle('conflict', index === activeSlot && conflict);
+        return item;
+      }));
+
+      if (step === barcode.length && !conflict) {
+        message += ' This instruction count works. Any empty slot can print any color.';
+      }
+      calculation.textContent = step ? `Index ${activeIndex} % ${length} = slot ${activeSlot}` : '';
+      result.textContent = message;
+      result.classList.toggle('conflict', conflict);
+      back.disabled = step === 0;
+      reset.disabled = step === 0;
+      next.disabled = conflict || step === barcode.length;
+      decreaseLength.disabled = length === 1;
+      increaseLength.disabled = length === barcode.length;
+    }
+
+    function setLength(count) {
+      length = Math.max(1, Math.min(count, barcode.length));
+      lengthInput.value = String(length);
+      step = 0;
+      render();
+    }
+
+    function loadBarcode() {
+      barcode = barcodeInput.value.trim().toLowerCase();
+      const valid = /^[roygbv?]{1,24}$/.test(barcode);
+      error.hidden = valid;
+      bench.hidden = !valid;
+      lengthInput.disabled = !valid;
+      decreaseLength.disabled = !valid;
+      increaseLength.disabled = !valid;
+      barcodeInput.setAttribute('aria-invalid', String(!valid));
+      if (!valid) return;
+      setLength(length);
+    }
+
+    barcodeInput.addEventListener('input', () => {
+      examples.value = '';
+      loadBarcode();
+    });
+    examples.addEventListener('change', () => {
+      if (!examples.value) return;
+      barcodeInput.value = examples.value;
+      loadBarcode();
+    });
+    function commitLength() {
+      const digits = lengthInput.value.replace(/\D/g, '');
+      const count = digits ? Number(digits) : length;
+      const bounded = Math.max(1, Math.min(count, barcode.length));
+      if (bounded === length) {
+        lengthInput.value = String(length);
+      } else {
+        setLength(bounded);
+      }
+    }
+
+    lengthInput.addEventListener('input', () => {
+      lengthInput.value = lengthInput.value.replace(/\D/g, '');
+    });
+    lengthInput.addEventListener('blur', commitLength);
+    lengthInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') commitLength();
+    });
+    decreaseLength.addEventListener('click', () => setLength(length - 1));
+    increaseLength.addEventListener('click', () => setLength(length + 1));
+    back.addEventListener('click', () => { step--; render(); });
+    next.addEventListener('click', () => { step++; render(); });
+    reset.addEventListener('click', () => { step = 0; render(); });
+    loadBarcode();
+  </script>
+</body>
+</html>
